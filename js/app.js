@@ -175,16 +175,34 @@ async function showLibrary() {
 // ---------- single recipe ----------
 
 async function showRecipe(id, plannedServings) {
-  const r = await getRecipe(id);
-  if (!r) {
+  const rec = await getRecipe(id);
+  if (!rec) {
     app.innerHTML = `<section class="page"><h1>Recipe not found</h1><p><a href="#/recipes">Back to all recipes</a></p></section>`;
     return;
   }
+  // Some recipes have more than one way to cook them (e.g. Stovetop / Slow cooker).
+  // Each method brings its own steps and times; the last one picked is remembered.
+  const methods = rec.methods?.length > 1 ? rec.methods : null;
+  const methodKey = `meals.method.${id}`;
+  let mi = 0;
+  if (methods) {
+    try { mi = Math.max(0, methods.findIndex(m => m.name === localStorage.getItem(methodKey))); } catch { /* storage blocked */ }
+  }
+  const pick = k => (methods ? { ...rec, ...methods[k] } : rec);
+  let r = pick(mi);
+
   const history = await cookedHistory(id);
   const byId = Object.fromEntries(r.ingredients.map(i => [i.id, i]));
   let servings = plannedServings || r.servings;
   const scale = () => servings / r.servings;
   const n = r.nutrition;
+  function timesHTML() {
+    return `
+          ${r.prepMin ? `<div><dt>Prep</dt><dd>${minutes(r.prepMin)}</dd></div>` : ''}
+          ${r.cookMin ? `<div><dt>Cook</dt><dd>${esc(r.cookNote || minutes(r.cookMin))}</dd></div>` : ''}
+          <div><dt>Total</dt><dd>${totalTime(r)}</dd></div>
+          <div class="print-only"><dt>Serves</dt><dd class="serves-print">${servings}</dd></div>`;
+  }
 
   app.innerHTML = `
     <article class="recipe">
@@ -197,12 +215,7 @@ async function showRecipe(id, plannedServings) {
         </div>
         <h1>${esc(r.title)}</h1>
         <p class="lede">${esc(r.description)}</p>
-        <dl class="times">
-          ${r.prepMin ? `<div><dt>Prep</dt><dd>${minutes(r.prepMin)}</dd></div>` : ''}
-          ${r.cookMin ? `<div><dt>Cook</dt><dd>${minutes(r.cookMin)}</dd></div>` : ''}
-          <div><dt>Total</dt><dd>${totalTime(r)}</dd></div>
-          <div class="print-only"><dt>Serves</dt><dd class="serves-print">${servings}</dd></div>
-        </dl>
+        <dl class="times" id="times">${timesHTML()}</dl>
         <div class="rate-row no-print">
           <div class="rate" role="group" aria-label="Rate this recipe">
             ${[1, 2, 3, 4, 5].map(i => `<button type="button" data-star="${i}" aria-label="Rate ${i} star${i > 1 ? 's' : ''}">${star(i <= r.rating)}</button>`).join('')}
@@ -232,7 +245,13 @@ async function showRecipe(id, plannedServings) {
         </aside>
 
         <section class="method">
-          <h2>Steps</h2>
+          <div class="method-head">
+            <h2>Steps</h2>
+            ${methods ? `<div class="method-switch no-print" role="group" aria-label="Cooking method">
+              ${methods.map((m, k) => `<button type="button" data-method="${k}" aria-pressed="${k === mi}">${esc(m.name)}</button>`).join('')}
+            </div>` : ''}
+          </div>
+          ${methods ? `<p class="print-only method-print">${esc(r.name)}</p>` : ''}
           <ol class="steps" id="stepList"></ol>
           ${r.tips?.length ? `
             <div class="tips">
@@ -309,6 +328,16 @@ async function showRecipe(id, plannedServings) {
     doneSteps.has(idx) ? doneSteps.delete(idx) : doneSteps.add(idx);
     li.classList.toggle('done');
   });
+  app.querySelectorAll('[data-method]').forEach(b => b.addEventListener('click', () => {
+    mi = Number(b.dataset.method);
+    r = pick(mi);
+    try { localStorage.setItem(methodKey, r.name); } catch { /* storage blocked */ }
+    app.querySelectorAll('[data-method]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    app.querySelector('#times').innerHTML = timesHTML();
+    app.querySelector('.method-print').textContent = r.name;
+    doneSteps.clear();
+    drawScaled();
+  }));
   app.querySelectorAll('[data-serv]').forEach(b => b.addEventListener('click', () => {
     servings = Math.min(24, Math.max(1, servings + Number(b.dataset.serv)));
     drawScaled();
@@ -369,7 +398,7 @@ async function shareRecipe(r, byId, scale, servings) {
     'INGREDIENTS',
     ...r.ingredients.map(i => `- ${ingredientPlain(i, scale)}`),
     '',
-    'STEPS',
+    r.methods?.length > 1 && r.name ? `STEPS (${r.name})` : 'STEPS',
     ...r.steps.map((s, i) => `${i + 1}. ${stepPlain(s, byId, scale)}`),
     ...(r.source?.url ? ['', `Adapted from ${r.source.name}: ${r.source.url}`] : []),
   ].join('\n');

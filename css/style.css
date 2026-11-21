@@ -151,6 +151,16 @@ button { font: inherit; color: inherit; }
   .ingredients { position: sticky; top: 76px; }
 }
 .ingredients h2, .method h2, .nutrition h2, .notes h2 { font-size: 24px; }
+.method-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.method-head h2 { margin: 0; }
+.method-switch { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
+.method-switch button {
+  border: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; font-weight: 600;
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
+}
+.method-switch button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.method-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.method-print { font-weight: 700; margin: 0 0 8px; }
 .ing-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .servings { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); }
 .servings strong { color: var(--ink); font-size: 17px; }
