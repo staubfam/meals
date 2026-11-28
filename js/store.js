@@ -5,6 +5,7 @@
 // recipes/{id}/notes/{noteId}  dated notes
 
 // plan/{YYYY-MM-DD}             one dinner per night (see planner.js for the shape)
+// photoSets/{id}/pages/{n}     recipe photos waiting for Claude to type up
 
 import { db, auth } from './firebase.js';
 import {
@@ -93,6 +94,43 @@ async function clearInboxFor(recipes) {
   if (!urls.size) return;
   const items = await listInbox();
   await Promise.all(items.filter(x => urls.has(sameUrl(x.url))).map(x => removeFromInbox(x.id)));
+}
+
+// ---------- recipe photos for Claude ----------
+// photoSets/{id} = { title, count, addedAt, addedBy }: one recipe's photos, for Claude to type up.
+// photoSets/{id}/pages/{n} = { n, data (JPEG data URL), w, h }: one photo per document.
+
+export async function listPhotoSets() {
+  const snap = await getDocs(collection(db, 'photoSets'));
+  return snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+// Pages are written first, so a set never shows up half-saved.
+export async function addPhotoSet(title, photos) {
+  const ref = doc(collection(db, 'photoSets'));
+  for (let i = 0; i < photos.length; i++) {
+    await setDoc(doc(db, 'photoSets', ref.id, 'pages', String(i + 1)), { n: i + 1, ...photos[i] });
+  }
+  await setDoc(ref, {
+    title, count: photos.length, addedAt: new Date().toISOString(),
+    addedBy: (auth.currentUser?.displayName || '').split(' ')[0],
+  });
+  return ref.id;
+}
+
+export async function getPhotoSet(id) {
+  const d = await getDoc(doc(db, 'photoSets', id));
+  if (!d.exists()) return null;
+  const pages = await getDocs(collection(db, 'photoSets', id, 'pages'));
+  return { ...d.data(), id, pages: pages.docs.map(p => p.data()).sort((a, b) => a.n - b.n) };
+}
+
+export async function removePhotoSet(id) {
+  const pages = await getDocs(collection(db, 'photoSets', id, 'pages'));
+  const batch = writeBatch(db);
+  pages.docs.forEach(p => batch.delete(p.ref));
+  batch.delete(doc(db, 'photoSets', id));
+  await batch.commit();
 }
 
 // ---------- pantry staples ----------

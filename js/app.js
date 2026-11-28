@@ -6,7 +6,7 @@ import { star, starsShow, ICON, toast } from './ui.js';
 import { isWantToTry } from './planner.js';
 import { showPlan } from './plan-view.js';
 import { showGrocery } from './grocery-view.js';
-import { showAdd } from './add-view.js';
+import { showAdd, showPhotos } from './add-view.js';
 import {
   esc, ingredientHTML, ingredientPlain, stepHTML, stepPlain, stepIngredientIds, minutes, niceDate,
 } from './format.js';
@@ -32,6 +32,7 @@ async function route() {
   window.scrollTo(0, 0);
   if (page === 'recipe' && id) { setNav('recipes'); return showRecipe(decodeURIComponent(id), Number(extra) || null); }
   if (page === 'add') { setNav('recipes'); return showAdd(app); }
+  if (page === 'photos' && id) { setNav('recipes'); return showPhotos(app, decodeURIComponent(id)); }
   if (page === 'recipes') { setNav('recipes'); return showLibrary(); }
   if (page === 'grocery') { setNav('grocery'); return showGrocery(app, id); }
   // The plan is the home page.

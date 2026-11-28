@@ -1,4 +1,8 @@
-import { listRecipes, saveRecipes, listInbox, addToInbox, removeFromInbox } from './store.js';
+import {
+  listRecipes, saveRecipes, listInbox, addToInbox, removeFromInbox,
+  listPhotoSets, addPhotoSet, getPhotoSet, removePhotoSet,
+} from './store.js';
+import { shrinkPhoto } from './photos.js';
 import {
   readRecipePage, buildRecipe, guessProtein, guessTags, parseIngredient, PROTEINS, TARGET_SERVINGS,
 } from './import.js';
@@ -45,6 +49,17 @@ export async function showAdd(app) {
       <div id="linkStatus" class="link-status" role="status"></div>
       <p class="fine">No link? <button type="button" class="link-btn inline" id="typeIt">Type or paste a recipe instead</button>
         · Rather have Claude do it? <button type="button" class="link-btn inline" id="saveLink">Save the link for Claude</button></p>
+
+      <section class="photo-import">
+        <h2>Photos of a recipe</h2>
+        <p class="fine">Take or pick photos of one recipe. If it runs onto a second page or the back of the card, add those too. Claude types it up at the start of the next Meals session.</p>
+        <label class="photo-name"><span>Recipe name <span class="fine">(optional)</span></span>
+          <input id="photoTitle" type="text" maxlength="120" placeholder="Grandma's apple pie"></label>
+        <div class="photo-thumbs" id="photoThumbs"></div>
+        <div class="photo-actions" id="photoActions"></div>
+        <input type="file" id="photoFile" accept="image/*" multiple hidden>
+      </section>
+
       <div id="inbox"></div>
 
       <form id="recipeForm" class="recipe-form" hidden>
@@ -214,12 +229,19 @@ export async function showAdd(app) {
   async function drawInbox() {
     const box = $('#inbox');
     let items = [];
-    try { items = await listInbox(); } catch (err) { console.error(err); }
-    box.innerHTML = items.length ? `
+    let sets = [];
+    try { [items, sets] = await Promise.all([listInbox(), listPhotoSets()]); } catch (err) { console.error(err); }
+    const total = items.length + sets.length;
+    box.innerHTML = total ? `
       <div class="inbox">
-        <h2>Saved for Claude <span class="fine">(${items.length})</span></h2>
+        <h2>Saved for Claude <span class="fine">(${total})</span></h2>
         <p class="fine">Claude adds these at the start of the next Meals session. They disappear once the recipe is in.</p>
-        <ul class="g-list">${items.map(x => `
+        <ul class="g-list">${sets.map(x => `
+          <li class="g-row">
+            <span class="g-main"><a class="g-text" href="#/photos/${esc(x.id)}">${esc(x.title || 'Recipe photos')}</a>
+              <span class="g-for">${x.count} photo${x.count === 1 ? '' : 's'} · ${esc(niceDate(x.addedAt))}${x.addedBy ? ' · ' + esc(x.addedBy) : ''}</span></span>
+            <button type="button" class="link-btn" data-unphoto="${esc(x.id)}">Remove</button>
+          </li>`).join('')}${items.map(x => `
           <li class="g-row">
             <span class="g-main"><a class="g-text" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 70))}</a>
               <span class="g-for">${esc(niceDate(x.addedAt))}${x.addedBy ? ' · ' + esc(x.addedBy) : ''}</span></span>
@@ -230,8 +252,70 @@ export async function showAdd(app) {
       await removeFromInbox(b.dataset.unsave);
       drawInbox();
     }));
+    box.querySelectorAll('[data-unphoto]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirm('Remove these photos? Claude won\'t add this recipe.')) return;
+      await removePhotoSet(b.dataset.unphoto);
+      drawInbox();
+    }));
   }
   drawInbox();
+
+  // ----- photos of a recipe -----
+
+  const photoFile = $('#photoFile');
+  const thumbs = $('#photoThumbs');
+  const photoActions = $('#photoActions');
+  let photos = [];
+  let busy = '';
+
+  function drawPhotos() {
+    thumbs.innerHTML = photos.map((p, k) => `
+      <figure class="photo-thumb">
+        <img src="${p.data}" alt="Photo ${k + 1}">
+        <figcaption>Photo ${k + 1} <button type="button" class="link-btn" data-unpick="${k}">Remove</button></figcaption>
+      </figure>`).join('');
+    photoActions.innerHTML = busy ? `<p class="fine">${busy}</p>` : `
+      <button type="button" class="btn${photos.length ? '' : ' primary'}" id="photoPick">${photos.length ? 'Add another photo' : 'Add photos'}</button>
+      ${photos.length ? `<button type="button" class="btn primary" id="photoSave">Save for Claude</button>` : ''}`;
+  }
+  drawPhotos();
+
+  photoActions.addEventListener('click', async e => {
+    if (e.target.closest('#photoPick')) photoFile.click();
+    if (!e.target.closest('#photoSave') || !photos.length) return;
+    busy = 'Saving...';
+    drawPhotos();
+    try {
+      await addPhotoSet($('#photoTitle').value.trim(), photos);
+      toast('Photos saved for Claude');
+      photos = [];
+      $('#photoTitle').value = '';
+      drawInbox();
+    } catch (err) {
+      console.error(err);
+      toast("Couldn't save the photos. Check your connection and try again.");
+    }
+    busy = '';
+    drawPhotos();
+  });
+  thumbs.addEventListener('click', e => {
+    const k = e.target.dataset.unpick;
+    if (k == null) return;
+    photos.splice(Number(k), 1);
+    drawPhotos();
+  });
+  photoFile.addEventListener('change', async () => {
+    const files = [...photoFile.files];
+    photoFile.value = '';
+    if (!files.length) return;
+    busy = 'Getting the photos ready...';
+    drawPhotos();
+    for (const f of files) {
+      try { photos.push(await shrinkPhoto(f)); } catch (err) { console.error(err); toast(err.message || "Couldn't use that photo"); }
+    }
+    busy = '';
+    drawPhotos();
+  });
 
   // A link that can't be imported goes straight onto the Saved for Claude list.
   let failed = null;
@@ -344,4 +428,28 @@ export async function showAdd(app) {
     }
   });
   $('#samplesBtn').addEventListener('click', () => showList(SAMPLE_RECIPES));
+}
+
+// ---------- one set of recipe photos (#/photos/id) ----------
+
+export async function showPhotos(app, id) {
+  const set = await getPhotoSet(id);
+  if (!set) {
+    app.innerHTML = `<section class="page narrow"><h1>Photos not found</h1><p>They may already be added as a recipe. <a href="#/add">Back to Add a recipe</a></p></section>`;
+    return;
+  }
+  app.innerHTML = `
+    <section class="page narrow photo-view">
+      <a class="back" href="#/add">${ICON.back}Add a recipe</a>
+      <h1>${esc(set.title || 'Recipe photos')}</h1>
+      <p class="fine">${set.count} photo${set.count === 1 ? '' : 's'} · saved ${esc(niceDate(set.addedAt))}${set.addedBy ? ' by ' + esc(set.addedBy) : ''} · waiting for Claude</p>
+      ${set.pages.map(p => `<figure><img src="${p.data}" alt="Photo ${p.n}" width="${p.w}" height="${p.h}"><figcaption>Photo ${p.n}</figcaption></figure>`).join('')}
+      <p><button type="button" class="link-btn" id="removeSet">Remove these photos</button></p>
+    </section>`;
+  app.querySelector('#removeSet').addEventListener('click', async () => {
+    if (!confirm("Remove these photos? Claude won't add this recipe.")) return;
+    await removePhotoSet(id);
+    toast('Photos removed');
+    location.hash = '#/add';
+  });
 }

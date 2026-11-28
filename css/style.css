@@ -440,6 +440,25 @@ a.current-title:hover { color: var(--accent); }
 .inbox a.g-text { color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
 .inbox a.g-text:hover { color: var(--accent); }
 
+.photo-import { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.photo-import h2 { font-size: 20px; }
+.photo-import > .fine { margin: 4px 0 12px; }
+.photo-name { display: grid; gap: 4px; font-weight: 600; font-size: 15px; margin-bottom: 12px; }
+.photo-name input {
+  font: 400 16px/1.45 var(--sans); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; min-width: 0;
+}
+.photo-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; }
+.photo-thumbs:not(:empty) { margin-bottom: 12px; }
+.photo-thumb { margin: 0; }
+.photo-thumb img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--surface); border-radius: 10px; border: 1px solid var(--line); display: block; }
+.photo-thumb figcaption { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); margin-top: 4px; }
+.photo-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.photo-actions .fine { margin: 0; }
+.photo-view figure { margin: 18px 0; }
+.photo-view img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
+.photo-view figcaption { font-size: 14px; color: var(--muted); margin-top: 4px; }
+
 /* ---------- placeholders ---------- */
 .soon { text-align: center; padding-top: 72px; max-width: 520px; margin: 0 auto; }
 .soon h1 { font-size: 34px; margin-bottom: 10px; }
