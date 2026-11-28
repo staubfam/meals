@@ -122,22 +122,64 @@ if (!configured) {
 
 // ---------- recipe library ----------
 
+// Columns of the recipe list. dir = which way a first tap sorts. Blank values always go last.
+const COLS = {
+  title: { label: 'Recipe', dir: 1, key: r => r.title.toLowerCase() },
+  protein: { label: 'Protein', dir: 1, key: r => (r.protein || '').toLowerCase() || null },
+  rating: { label: 'Rating', dir: -1, key: r => r.rating || null },
+  time: { label: 'Time', dir: 1, key: r => (r.prepMin || 0) + (r.cookMin || 0) || null },
+  made: { label: 'Made', dir: -1, key: (r, h) => h.count || null },
+  last: { label: 'Last made', dir: -1, key: (r, h) => h.last },
+};
+const LIB_KEY = 'meals.library';
+
+function shortDate(ymd) {
+  if (!ymd) return '';
+  const d = new Date(ymd + 'T12:00:00');
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
 async function showLibrary() {
   const [recipes, history] = await Promise.all([listRecipes(), getHistory()]);
   const histories = Object.fromEntries(recipes.map(r => [r.id, history[r.id] ?? { count: 0, last: null }]));
+  const proteins = [...new Set(recipes.map(r => r.protein).filter(Boolean))].sort();
+
+  // Sort and protein filter are remembered on this device.
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(LIB_KEY)) || {}; } catch { /* storage blocked */ }
+  let sortBy = COLS[saved.sortBy] ? saved.sortBy : 'title';
+  let dir = saved.dir === -1 || saved.dir === 1 ? saved.dir : COLS[sortBy].dir;
+  let protein = proteins.includes(saved.protein) ? saved.protein : '';
+  let needle = '';
+  const remember = () => { try { localStorage.setItem(LIB_KEY, JSON.stringify({ sortBy, dir, protein })); } catch { /* storage blocked */ } };
 
   app.innerHTML = `
     <section class="page">
       <div class="page-head">
         <div>
           <h1>Our recipes</h1>
-          <p class="sub">${recipes.length} recipe${recipes.length === 1 ? '' : 's'}</p>
+          <p class="sub" id="libCount"></p>
         </div>
         <a class="btn" href="#/add">Add recipes</a>
       </div>
       ${recipes.length ? `
         <label class="search">${ICON.search}<input id="q" type="search" placeholder="Search by name, protein or ingredient" autocomplete="off"></label>
-        <div class="grid" id="grid"></div>` : `
+        <div class="lib-tools">
+          <div class="protein-filter" role="group" aria-label="Show protein">
+            ${['', ...proteins].map(p => `<button type="button" class="pf" data-protein="${esc(p)}">${p ? esc(p) : 'All'}</button>`).join('')}
+          </div>
+          <label class="sort-pick">Sort by
+            <select id="sortPick">${Object.entries(COLS).map(([k, c]) => `<option value="${k}">${c.label}</option>`).join('')}</select>
+            <button type="button" class="step-btn dir-btn" id="dirBtn"></button>
+          </label>
+        </div>
+        <table class="rtable">
+          <thead><tr>${Object.entries(COLS).map(([k, c]) => `
+            <th class="c-${k}" scope="col"><button type="button" data-sort="${k}">${c.label}<span class="sort-arrow" aria-hidden="true"></span></button></th>`).join('')}
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>` : `
         <div class="empty-box">
           <h2>No recipes yet</h2>
           <p>Send Claude a recipe link or a Pinterest board, then add the recipes file it gives you.</p>
@@ -145,32 +187,92 @@ async function showLibrary() {
         </div>`}
     </section>`;
 
-  if (!recipes.length) return;
-  const grid = app.querySelector('#grid');
-  const draw = q => {
-    const needle = q.trim().toLowerCase();
-    const shown = recipes.filter(r => !needle || [r.title, r.protein, ...r.tags, ...r.ingredients.map(i => i.item)]
-      .join(' ').toLowerCase().includes(needle));
-    grid.innerHTML = shown.length ? shown.map(r => {
+  if (!recipes.length) {
+    app.querySelector('#libCount').textContent = '0 recipes';
+    return;
+  }
+  const rows = app.querySelector('#rows');
+
+  function draw() {
+    const q = needle.trim().toLowerCase();
+    const shown = recipes.filter(r => (!protein || r.protein === protein)
+      && (!q || [r.title, r.protein, ...r.tags, ...r.ingredients.map(i => i.item)].join(' ').toLowerCase().includes(q)));
+    const key = COLS[sortBy].key;
+    const val = r => key(r, histories[r.id]);
+    shown.sort((a, b) => {
+      const x = val(a);
+      const y = val(b);
+      if (x == null || y == null) {
+        if (x != null) return -1;
+        if (y != null) return 1;
+      } else if (x !== y) {
+        return (x < y ? -1 : 1) * dir;
+      }
+      return a.title.localeCompare(b.title);
+    });
+
+    app.querySelector('#libCount').textContent = shown.length === recipes.length
+      ? `${recipes.length} recipe${recipes.length === 1 ? '' : 's'}`
+      : `${shown.length} of ${recipes.length} recipes`;
+    app.querySelectorAll('[data-protein]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.protein === protein)));
+    app.querySelectorAll('th').forEach(th => {
+      const k = th.querySelector('[data-sort]').dataset.sort;
+      th.setAttribute('aria-sort', k === sortBy ? (dir === 1 ? 'ascending' : 'descending') : 'none');
+      th.querySelector('.sort-arrow').innerHTML = k === sortBy
+        ? `<svg class="icon" viewBox="0 0 24 24"><path d="${dir === 1 ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>` : '';
+    });
+    app.querySelector('#sortPick').value = sortBy;
+    const dirBtn = app.querySelector('#dirBtn');
+    dirBtn.innerHTML = `<svg class="icon" viewBox="0 0 24 24"><path d="${dir === 1 ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}"/></svg>`;
+    dirBtn.setAttribute('aria-label', dir === 1 ? 'Sorted low to high. Tap to flip.' : 'Sorted high to low. Tap to flip.');
+
+    rows.innerHTML = shown.length ? shown.map(r => {
       const h = histories[r.id];
+      const time = totalTime(r);
+      const sub = [r.protein, time, h.count ? `Made ${h.count}×` : ''].filter(Boolean).map(esc).join(' · ');
       return `
-        <a class="card" href="#/recipe/${encodeURIComponent(r.id)}">
-          <div class="chips">
-            <span class="chip protein">${esc(r.protein)}</span>
+        <tr data-id="${esc(r.id)}">
+          <td class="c-title">
+            <a href="#/recipe/${encodeURIComponent(r.id)}">${esc(r.title)}</a>
             ${isWantToTry(r, history) ? '<span class="chip try">Want to try</span>' : ''}
-          </div>
-          <h2>${esc(r.title)}</h2>
-          <p>${esc(r.description)}</p>
-          <div class="card-meta">
-            ${starsShow(r.rating)}
-            <span class="meta-item">${ICON.clock}${totalTime(r)}</span>
-            ${h.count ? `<span class="meta-item">Made ${h.count}×</span>` : ''}
-          </div>
-        </a>`;
-    }).join('') : '<p class="empty">No recipes match that search.</p>';
-  };
-  draw('');
-  app.querySelector('#q').addEventListener('input', e => draw(e.target.value));
+            <span class="r-sub">${sub}</span>
+          </td>
+          <td class="c-protein">${esc(r.protein || '')}</td>
+          <td class="c-rating">${r.rating ? starsShow(r.rating) : '<span class="muted">Not rated</span>'}</td>
+          <td class="c-time">${time || '<span class="muted">–</span>'}</td>
+          <td class="c-made">${h.count ? `${h.count}×` : '<span class="muted">–</span>'}</td>
+          <td class="c-last">${h.last ? shortDate(h.last) : '<span class="muted">Never</span>'}</td>
+        </tr>`;
+    }).join('') : `<tr><td colspan="6" class="empty">No recipes match${protein ? ` in ${esc(protein)}` : ''}${q ? ' that search' : ''}.</td></tr>`;
+  }
+
+  function sortOn(k, flip) {
+    if (k === sortBy && flip) dir = -dir;
+    else if (k !== sortBy) { sortBy = k; dir = COLS[k].dir; }
+    remember();
+    draw();
+  }
+
+  app.querySelector('thead').addEventListener('click', e => {
+    const b = e.target.closest('[data-sort]');
+    if (b) sortOn(b.dataset.sort, true);
+  });
+  app.querySelector('#sortPick').addEventListener('change', e => sortOn(e.target.value, false));
+  app.querySelector('#dirBtn').addEventListener('click', () => sortOn(sortBy, true));
+  app.querySelector('.protein-filter').addEventListener('click', e => {
+    const b = e.target.closest('[data-protein]');
+    if (!b) return;
+    protein = b.dataset.protein;
+    remember();
+    draw();
+  });
+  // The whole row opens the recipe, not just the name.
+  rows.addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-id]');
+    if (tr && !e.target.closest('a')) location.hash = '#/recipe/' + encodeURIComponent(tr.dataset.id);
+  });
+  app.querySelector('#q').addEventListener('input', e => { needle = e.target.value; draw(); });
+  draw();
 }
 
 // ---------- single recipe ----------

@@ -459,6 +459,52 @@ a.current-title:hover { color: var(--accent); }
 .photo-view img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); display: block; }
 .photo-view figcaption { font-size: 14px; color: var(--muted); margin-top: 4px; }
 
+/* ---------- recipe list ---------- */
+.lib-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+.protein-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf {
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px;
+  padding: 5px 13px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.pf:hover { border-color: var(--accent); color: var(--ink); }
+.pf[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.sort-pick { display: none; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.sort-pick select {
+  font: 600 15px var(--sans); color: var(--ink); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px;
+}
+.dir-btn { display: inline-grid; place-items: center; }
+.rtable { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.rtable th { text-align: left; border-bottom: 1px solid var(--line); background: var(--bg); padding: 0; white-space: nowrap; }
+.rtable th button {
+  display: inline-flex; align-items: center; gap: 4px; width: 100%; padding: 10px 14px; border: 0; background: none; cursor: pointer;
+  font: 700 12px var(--sans); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); text-align: left;
+}
+.rtable th button:hover, .rtable th[aria-sort="ascending"] button, .rtable th[aria-sort="descending"] button { color: var(--accent); }
+.sort-arrow .icon { width: 14px; height: 14px; stroke-width: 2.5; }
+.rtable td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 15px; }
+.rtable tbody tr:last-child td { border-bottom: 0; }
+.rtable tbody tr[data-id] { cursor: pointer; }
+.rtable tbody tr[data-id]:hover { background: var(--accent-soft); }
+.rtable .c-title a { font-weight: 700; font-size: 16px; color: var(--ink); text-decoration: none; margin-right: 6px; }
+.rtable .c-title a:hover { color: var(--accent); }
+.rtable .c-title .chip { font-size: 12px; padding: 1px 8px; white-space: nowrap; }
+.rtable .c-rating, .rtable .c-time, .rtable .c-made, .rtable .c-last { white-space: nowrap; }
+.rtable .c-made { text-align: right; }
+.rtable th.c-made button { justify-content: flex-end; }
+.rtable .muted { color: var(--muted); font-size: 14px; }
+.r-sub { display: none; }
+@media (max-width: 700px) {
+  .sort-pick { display: inline-flex; }
+  .rtable thead { display: none; }
+  .rtable .c-protein, .rtable .c-time, .rtable .c-made { display: none; }
+  .rtable td { padding: 11px 12px; }
+  .rtable .c-rating, .rtable .c-last { text-align: right; padding-left: 0; }
+  .rtable .c-rating .muted { display: none; }
+  .r-sub { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .rtable .c-last { font-size: 13px; color: var(--muted); }
+}
+
 /* ---------- placeholders ---------- */
 .soon { text-align: center; padding-top: 72px; max-width: 520px; margin: 0 auto; }
 .soon h1 { font-size: 34px; margin-bottom: 10px; }
